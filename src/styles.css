@@ -63,6 +63,22 @@ a { color: inherit; }
   height: 100% !important;
 }
 
+.collision-flash {
+  position: absolute;
+  z-index: 12;
+  top: 50%;
+  left: 50%;
+  width: 160vmax;
+  height: 160vmax;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 72%, #e8f8ff 80%, #73c7ff 88%, rgba(55, 148, 255, 0) 100%);
+  box-shadow: 0 0 100px rgba(92, 187, 255, .85);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(.004);
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
 .site-header,
 .stage-footer {
   position: absolute;
@@ -166,6 +182,59 @@ h1 em, h2 em { color: #75bfff; font-weight: 400; font-style: normal; }
 .proton-annotations { left: 35%; right: 35%; top: 81%; opacity: 0; }
 .proton-annotations.is-visible { opacity: 1; }
 
+.quark-overlay {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .5s ease;
+}
+.quark-overlay.is-visible { opacity: 1; }
+.quark-connectors { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.quark-connectors line { stroke: rgba(125, 187, 255, .7); stroke-width: 1; stroke-dasharray: 3 4; }
+.quark-connectors line.is-highlighted { stroke: #b6efff; stroke-width: 1.5; stroke-dasharray: none; filter: drop-shadow(0 0 5px #58c7ff); }
+.quark-connectors line.is-antiquark { stroke: #ffd0a3; filter: drop-shadow(0 0 5px #ffb970); }
+.quark-label {
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  transform: translate(-50%, -50%);
+  color: #9ac9f5;
+  font-family: 'DM Mono', monospace;
+  font-size: .82rem;
+  white-space: nowrap;
+  text-shadow: 0 0 12px rgba(54, 160, 255, .8);
+}
+.quark-label strong { font-size: 1.1rem; font-weight: 500; }
+.quark-label span { font-size: .62rem; letter-spacing: .1em; }
+.quark-label.is-highlighted { color: #d4f6ff; }
+.quark-label.is-antiquark { color: #ffd4ad; text-shadow: 0 0 12px rgba(255, 179, 100, .75); }
+
+.reaction-note {
+  position: absolute;
+  z-index: 7;
+  top: 16vh;
+  right: 5.5vw;
+  width: min(320px, 27vw);
+  padding: 18px 20px;
+  border: 1px solid rgba(83, 159, 241, .22);
+  background: rgba(5, 17, 39, .65);
+  box-shadow: 0 12px 40px rgba(0, 5, 20, .24), inset 0 0 30px rgba(28, 95, 173, .08);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(16px);
+  pointer-events: none;
+  transition: opacity .5s ease, transform .6s ease;
+}
+.reaction-note.is-visible { opacity: 1; transform: translateY(0); }
+.reaction-kicker, .reaction-note small { font-family: 'DM Mono', monospace; font-size: .62rem; letter-spacing: .1em; color: #6eaddb; }
+.reaction-note strong { display: block; margin: 12px 0 8px; color: #effaff; font-size: 1.25rem; font-weight: 500; white-space: nowrap; }
+.reaction-note strong span { color: #5cbaff; }
+.reaction-note p { margin: 0 0 12px; color: #aabbd4; font-size: .82rem; line-height: 1.4; }
+.reaction-note small { display: block; line-height: 1.45; }
+
 .stage-footer { bottom: 38px; color: #8195b6; }
 .stage-index { display: flex; align-items: center; gap: 12px; min-width: 110px; }
 .index-active { color: #dbeeff; }
@@ -186,11 +255,18 @@ h1 em, h2 em { color: #75bfff; font-weight: 400; font-style: normal; }
   .site-header { top: 24px; }
   .brand { font-size: .62rem; }
   .header-meta { display: none; }
-  .hero-copy, .inside-copy { left: 7vw; top: 12vh; width: 86vw; }
+  .hero-copy, .inside-copy { left: 7vw; top: 10vh; width: 86vw; }
   h1, h2 { font-size: clamp(2.8rem, 11vw, 5.5rem); }
   .hero-copy p, .inside-copy p { max-width: 320px; }
   .beam-annotations { left: 10%; right: 10%; top: 74%; font-size: .58rem; }
   .proton-annotations { left: 27%; right: 27%; top: 72%; font-size: .58rem; }
+  .quark-label { gap: 4px; font-size: .7rem; }
+  .quark-label strong { font-size: .9rem; }
+  .quark-label span { font-size: .48rem; }
+  .reaction-note { top: 34vh; left: 7vw; right: 7vw; width: auto; padding: 10px 12px; }
+  .reaction-note strong { margin: 5px 0; font-size: .95rem; }
+  .reaction-note p { margin-bottom: 5px; font-size: .66rem; }
+  .reaction-note small, .reaction-kicker { font-size: .51rem; }
   .stage-footer { bottom: 24px; font-size: .62rem; }
   .stage-index, .footer-context { display: none; }
   .scroll-prompt { width: 100%; justify-content: center; }

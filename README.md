@@ -6,6 +6,8 @@ An independent, open source learning project about proton collisions, muon pairs
 
 The web prototype has the first two scenes: approaching proton beams and a scroll triggered zoom to two illustrated protons. [STORYBOARD.md](STORYBOARD.md) records the planned six scene sequence. The visual is an illustration, not detector footage.
 
+The data analysis is also present. Its generated JSON summary is checked in for later use by the site; the web prototype does not display it yet.
+
 ## Run the web prototype
 
 Requires a current Node.js installation.
@@ -23,6 +25,28 @@ The planned experience connects a scroll driven collision illustration to a repr
 
 This project is independent of CMS and CERN and is intended for learning, not a full physics analysis.
 
+## Reproduce the data analysis
+
+`dataset/MuRun2010B.csv` is the full 100,000-event education file from [CERN Open Data record 700](https://opendata.cern.ch/record/700), downloaded from the record's file link. Its Adler-32 checksum is `19050705`, matching CERN's file manifest. The file is approximately 15 MB.
+
+Run the analysis with Python 3.9 or later; it uses only the standard library:
+
+```sh
+python3 analysis/analyze.py
+```
+
+The script checks the supplied pair mass against a mass recalculated from the two muons' energy and three momentum components, using natural units where `c = 1`:
+
+```text
+M² = (E1 + E2)² − (px1 + px2)² − (py1 + py2)² − (pz1 + pz2)²
+```
+
+It then writes `public/data/analysis.json` with event counts and 0.5 GeV mass histograms for all pairs, opposite charge pairs, and same charge pairs. The 100,000 rows include 63,946 opposite charge pairs. These are counts from a selected education sample, not estimates of production rates in all proton collisions.
+
+The CSV's rounded energy and momentum values produce small differences from its published `M` column. The script reports the median absolute difference and how many rows agree within 0.02 GeV.
+
+Please cite: McCauley, Thomas (2014), *Dimuon event information derived from the Run2010B public Mu dataset*, CERN Open Data Portal, DOI [10.7483/OPENDATA.CMS.CB8H.MFFA](https://doi.org/10.7483/OPENDATA.CMS.CB8H.MFFA). The dataset is released under [CC0 1.0](https://opendata.cern.ch/record/700); the requested citation and non-endorsement notice appear on its record page.
+
 ## License
 
-Code and original project text are licensed under [MIT](LICENSE). CERN data retain their own terms and attribution requirements.
+Code and original project text are licensed under [MIT](LICENSE). The included CERN CSV is under CC0 1.0, with citation requested by CERN.

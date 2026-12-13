@@ -19,6 +19,16 @@ npm run dev
 
 Open the local URL printed by Vite. To check a production build, run `npm run build`.
 
+## Publish the preview
+
+GitHub Pages builds the site only when the `Deploy GitHub Pages` workflow is run manually. From a GitHub CLI session with access to this repository:
+
+```sh
+gh workflow run deploy-pages.yml --ref main
+```
+
+This deploys the latest committed `main` branch to [the project site](https://siddharth-gautam0.github.io/cms-dimuon-explorer/). Commit and push any local changes first. To see the deployment result, open the repository's Actions tab or run `gh run list --workflow deploy-pages.yml --limit 1`.
+
 ## Project scope
 
 The planned experience connects a scroll driven collision illustration to a reproducible analysis of [CMS's public dimuon education data](https://opendata.cern.ch/record/700). The dataset contains reconstructed muon measurements; it does not contain the beam particles or individual detector hit positions shown in the animation.

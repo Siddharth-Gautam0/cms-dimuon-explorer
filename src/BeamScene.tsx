@@ -251,43 +251,49 @@ function Proton({ x, progress, isolate, clash, reducedMotion, onQuarkPositions }
 
 function ImpactSpark({ clash, reducedMotion }: { clash: Progress; reducedMotion: boolean }) {
   const group = useRef<THREE.Group>(null)
-  const core = useRef<THREE.MeshBasicMaterial>(null)
-  const rings = useRef<THREE.MeshBasicMaterial[]>([])
-  const rays = useRef<THREE.MeshBasicMaterial[]>([])
+  const material = useMemo(() => new THREE.ShaderMaterial({
+    uniforms: { uStrength: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform float uStrength;
+      uniform float uTime;
+      varying vec2 vUv;
+      void main() {
+        vec2 p = vUv - 0.5;
+        float core = exp(-dot(p * 21.0, p * 21.0));
+        float bloom = exp(-dot(p * 5.0, p * 5.0));
+        float glint = exp(-pow(p.y * 48.0, 2.0)) * exp(-pow(p.x * 3.8, 2.0));
+        float shimmer = 0.96 + 0.04 * sin(uTime * 21.0);
+        float light = (core * 1.35 + bloom * 0.4 + glint * 0.19) * uStrength * shimmer;
+        vec3 color = mix(vec3(0.09, 0.48, 1.0), vec3(0.94, 0.98, 1.0), clamp(core * 3.0 + glint * 0.4, 0.0, 1.0));
+        gl_FragColor = vec4(color * light, clamp(light, 0.0, 1.0));
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  }), [])
   useFrame(({ clock }) => {
-    const appear = THREE.MathUtils.smoothstep(clash.value, 0.2, 0.26)
-    const vanish = 1 - THREE.MathUtils.smoothstep(clash.value, 0.55, 0.78)
-    const light = appear * vanish
+    const appear = THREE.MathUtils.smoothstep(clash.value, 0.2, 0.27)
+    const vanish = 1 - THREE.MathUtils.smoothstep(clash.value, 0.36, 0.78)
     if (group.current) {
-      group.current.scale.setScalar(Math.max(0.0001, 0.4 + appear * 1.7))
-      group.current.rotation.z = reducedMotion ? 0 : clock.elapsedTime * 0.45
+      group.current.scale.setScalar(Math.max(0.0001, 0.28 + appear * 0.94))
     }
-    if (core.current) core.current.opacity = light
-    rings.current.forEach((material, index) => { if (material) material.opacity = light * (index === 0 ? 0.72 : 0.45) })
-    rays.current.forEach((material) => { if (material) material.opacity = light * 0.75 })
+    material.uniforms.uStrength.value = appear * vanish
+    material.uniforms.uTime.value = reducedMotion ? 0 : clock.elapsedTime
   })
   return (
     <group ref={group} position={[0, -0.65, 0.2]} scale={0.0001}>
-      <mesh>
-        <sphereGeometry args={[0.18, 32, 32]} />
-        <meshBasicMaterial ref={core} color="#ffffff" transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+      <mesh material={material}>
+        <planeGeometry args={[3.2, 3.2]} />
       </mesh>
-      {[0, 1].map((index) => (
-        <mesh key={index} rotation={[0, 0, index * Math.PI / 4]}>
-          <ringGeometry args={[0.21 + index * 0.13, 0.24 + index * 0.13, 64]} />
-          <meshBasicMaterial ref={(node) => { if (node) rings.current[index] = node }} color={index ? '#43baff' : '#e7faff'} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
-        </mesh>
-      ))}
-      {Array.from({ length: 12 }, (_, index) => {
-        const angle = index * Math.PI / 6
-        const radius = index % 3 === 0 ? 0.58 : 0.46
-        return (
-          <mesh key={`ray-${index}`} position={[Math.cos(angle) * radius, Math.sin(angle) * radius, 0]} rotation={[0, 0, angle]}>
-            <boxGeometry args={[index % 3 === 0 ? 0.38 : 0.26, 0.009, 0.009]} />
-            <meshBasicMaterial ref={(node) => { if (node) rays.current[index] = node }} color={index % 3 === 0 ? '#ffffff' : '#75cbff'} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
-          </mesh>
-        )
-      })}
     </group>
   )
 }

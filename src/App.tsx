@@ -21,13 +21,20 @@ const quarkLabels = [
 
 export default function App() {
   const triggerRef = useRef<HTMLDivElement>(null)
+  const isolateTriggerRef = useRef<HTMLDivElement>(null)
+  const clashTriggerRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const flashRef = useRef<HTMLDivElement>(null)
   const quarkLines = useRef<Record<string, SVGLineElement | null>>({})
-  const quarkText = useRef<Record<string, HTMLDivElement | null>>({})
+  const quarkText = useRef<Record<string, HTMLElement | null>>({})
   const progress = useRef({ value: 0 })
+  const isolateProgress = useRef({ value: 0 })
+  const clashProgress = useRef({ value: 0 })
   const [zooming, setZooming] = useState(false)
   const [inside, setInside] = useState(false)
+  const [isolating, setIsolating] = useState(false)
+  const [clashing, setClashing] = useState(false)
+  const [zVisible, setZVisible] = useState(false)
   const [compact, setCompact] = useState(() => window.innerWidth < 700)
   const [reducedMotion] = useState(prefersReducedMotion)
 
@@ -72,10 +79,29 @@ export default function App() {
     }
     resetToTop()
 
-    const timeline = gsap.timeline({
+    let targetStep = 0
+    let introTimeline: gsap.core.Timeline
+    let isolateTimeline: gsap.core.Timeline
+    let clashTimeline: gsap.core.Timeline
+    const syncTimelines = () => {
+      if (targetStep < 3 && clashTimeline.progress() > 0) return void clashTimeline.reverse()
+      if (targetStep < 2 && isolateTimeline.progress() > 0) return void isolateTimeline.reverse()
+      if (targetStep < 1 && introTimeline.progress() > 0) return void introTimeline.reverse()
+      if (targetStep >= 1 && introTimeline.progress() < 1) return void introTimeline.play()
+      if (targetStep >= 2 && isolateTimeline.progress() < 1) return void isolateTimeline.play()
+      if (targetStep >= 3 && clashTimeline.progress() < 1) clashTimeline.play()
+    }
+    const setTarget = (step: number) => {
+      targetStep = step
+      syncTimelines()
+    }
+
+    introTimeline = gsap.timeline({
       paused: true,
+      onComplete: syncTimelines,
+      onReverseComplete: syncTimelines,
       onUpdate: () => {
-        const step = timeline.progress()
+        const step = introTimeline.progress()
         setZooming(step > 0.22)
         setInside(step > 0.84)
 
@@ -90,23 +116,65 @@ export default function App() {
         }
       },
     })
-    timeline.to(progress.current, {
+    introTimeline.to(progress.current, {
       value: 1,
       duration: reducedMotion ? 0.01 : 3.6,
       ease: 'power2.inOut',
     })
 
-    const scrollTrigger = ScrollTrigger.create({
+    isolateTimeline = gsap.timeline({
+      paused: true,
+      onComplete: syncTimelines,
+      onReverseComplete: syncTimelines,
+      onUpdate: () => setIsolating(isolateProgress.current.value > 0.06),
+    })
+    isolateTimeline.to(isolateProgress.current, {
+      value: 1,
+      duration: reducedMotion ? 0.01 : 1.4,
+      ease: 'power2.inOut',
+    })
+
+    clashTimeline = gsap.timeline({
+      paused: true,
+      onReverseComplete: syncTimelines,
+      onUpdate: () => {
+        setClashing(clashProgress.current.value > 0.02)
+        setZVisible(clashProgress.current.value > 0.72)
+      },
+    })
+    clashTimeline.to(clashProgress.current, {
+      value: 1,
+      duration: reducedMotion ? 0.01 : 3.6,
+      ease: 'none',
+    })
+
+    const introTrigger = ScrollTrigger.create({
       trigger: triggerRef.current,
       start: 'top 70%',
-      onEnter: () => timeline.play(),
-      onLeaveBack: () => timeline.reverse(),
+      onEnter: () => setTarget(1),
+      onLeaveBack: () => setTarget(0),
+    })
+    const isolateTrigger = ScrollTrigger.create({
+      trigger: isolateTriggerRef.current,
+      start: 'top 70%',
+      onEnter: () => setTarget(2),
+      onLeaveBack: () => setTarget(1),
+    })
+    const clashTrigger = ScrollTrigger.create({
+      trigger: clashTriggerRef.current,
+      start: 'top 70%',
+      onEnter: () => setTarget(3),
+      onLeaveBack: () => setTarget(2),
     })
 
     return () => {
       window.history.scrollRestoration = previousRestoration
-      scrollTrigger.kill()
-      timeline.kill()
+      introTrigger.kill()
+      isolateTrigger.kill()
+      clashTrigger.kill()
+      introTimeline.kill()
+      isolateTimeline.kill()
+      clashTimeline.kill()
     }
   }, [reducedMotion])
 
@@ -115,7 +183,7 @@ export default function App() {
       <div className="story">
         <div className="stage" ref={stageRef}>
           <div className="stage-noise" />
-          <BeamScene progress={progress.current} reducedMotion={reducedMotion} onQuarkPositions={updateQuarkLines} />
+          <BeamScene progress={progress.current} isolate={isolateProgress.current} clash={clashProgress.current} reducedMotion={reducedMotion} onQuarkPositions={updateQuarkLines} />
           <div className="collision-flash" ref={flashRef} aria-hidden="true" />
 
           <header className="site-header">
@@ -137,49 +205,63 @@ export default function App() {
             <span>PROTON BEAM B</span>
           </div>
 
-          <section className={`inside-copy ${inside ? 'is-visible' : ''}`} aria-label="Inside the beams">
+          <section className={`inside-copy ${inside && !isolating ? 'is-visible' : ''}`} aria-label="Inside the beams">
             <div className="eyebrow"><span className="eyebrow-line" /> CLOSER THAN THE EYE CAN SEE</div>
             <h2>Inside each beam,<br /><em>a proton.</em></h2>
             <p>Two of countless protons, moments before they meet.</p>
           </section>
 
-          <div className={`proton-annotations ${inside ? 'is-visible' : ''}`} aria-hidden="true">
+          <div className={`proton-annotations ${inside && !isolating ? 'is-visible' : ''}`} aria-hidden="true">
             <span>PROTON A</span><span>PROTON B</span>
           </div>
 
-          <div className={`quark-overlay ${inside ? 'is-visible' : ''}`}>
+          <div className={`quark-overlay ${inside && !clashing ? 'is-visible' : ''}`}>
             <svg className="quark-connectors" aria-hidden="true">
               {visibleLabels.map((label) => {
                 const x = compact ? label.mobileX : label.x
                 const y = compact ? label.mobileY : label.y
-                return <line key={label.id} ref={(node) => { quarkLines.current[label.id] = node }} className={label.highlight ? `is-highlighted ${label.id === 'right-ubar' ? 'is-antiquark' : ''}` : ''} x1={`${x}%`} y1={`${y}%`} x2="0" y2="0" />
+                return <line key={label.id} ref={(node) => { quarkLines.current[label.id] = node }} className={`${label.highlight ? `is-highlighted ${label.id === 'right-ubar' ? 'is-antiquark' : ''}` : ''} ${isolating && !label.highlight ? 'is-dismissed' : ''}`} x1={`${x}%`} y1={`${y}%`} x2="0" y2="0" />
               })}
             </svg>
             {visibleLabels.map((label) => {
               const x = compact ? label.mobileX : label.x
               const y = compact ? label.mobileY : label.y
               return (
-                <div key={label.id} ref={(node) => { quarkText.current[label.id] = node }} className={`quark-label ${label.highlight ? 'is-highlighted' : ''} ${label.id === 'right-ubar' ? 'is-antiquark' : ''}`} style={{ left: `${x}%`, top: `${y}%` }}>
+                <div key={label.id} ref={(node) => { quarkText.current[label.id] = node }} className={`quark-label ${label.highlight ? 'is-highlighted' : ''} ${label.id === 'right-ubar' ? 'is-antiquark' : ''} ${isolating && !label.highlight ? 'is-dismissed' : ''} ${isolating && label.highlight ? 'is-expanded' : ''}`} style={{ left: `${x}%`, top: `${y}%` }}>
                   <strong>{label.symbol}</strong>{label.detail && <span>{label.detail}</span>}
+                  {isolating && label.id === 'left-u1' && <small>One of the left proton’s valence quarks. It is about to meet the anti-up quark.</small>}
+                  {isolating && label.id === 'right-ubar' && <small>From the right proton’s quark–antiquark sea. It is about to annihilate with u.</small>}
                 </div>
               )
             })}
           </div>
 
-          <aside className={`reaction-note ${inside ? 'is-visible' : ''}`} aria-label="Highlighted quark interaction">
+          <aside className={`reaction-note ${inside && !isolating ? 'is-visible' : ''}`} aria-label="Highlighted quark interaction">
             <span className="reaction-kicker">THE HIGHLIGHTED PAIR</span>
             <strong>u + ū <span>→</span> Z <span>→</span> μ⁻ + μ⁺</strong>
             <p>Here, a valence up quark meets an anti-up quark from the right proton’s quark–antiquark sea. They form a Z boson.</p>
             <small>Both protons also contain valence quarks u, u, d.</small>
           </aside>
 
+          <svg className={`z-connector ${zVisible ? 'is-visible' : ''}`} aria-hidden="true">
+            <line ref={(node) => { quarkLines.current.z = node }} x1="80%" y1="56%" x2="50%" y2="60%" />
+          </svg>
+          <aside ref={(node) => { quarkText.current.z = node }} className={`z-callout ${zVisible ? 'is-visible' : ''}`} aria-label="Z boson explanation">
+            <span className="reaction-kicker">THE INTERACTION</span>
+            <strong>Z boson</strong>
+            <p>The up quark and anti-up quark have annihilated. This Z is extremely short lived; the jittering glow is an illustration, not a detector track.</p>
+            <small>Next: a muon and an antimuon.</small>
+          </aside>
+
           <footer className="stage-footer">
-            <div className="stage-index"><span className="index-active">{inside ? '02' : '01'}</span><span className="index-rule" /><span>06</span></div>
-            <div className="scroll-prompt"><span className="scroll-mouse" aria-hidden="true"><span /></span>{inside ? 'SCROLL BACK TO REPLAY' : 'SCROLL TO LOOK CLOSER'}</div>
-            <span className="footer-context">OPENING SCENE</span>
+            <div className="stage-index"><span className="index-active">{isolating || clashing ? '03' : inside ? '02' : '01'}</span><span className="index-rule" /><span>06</span></div>
+            <div className="scroll-prompt"><span className="scroll-mouse" aria-hidden="true"><span /></span>{zVisible ? 'SCROLL BACK TO REPLAY' : isolating ? 'SCROLL TO START THE INTERACTION' : inside ? 'SCROLL TO FOLLOW THE QUARKS' : 'SCROLL TO LOOK CLOSER'}</div>
+            <span className="footer-context">{isolating || clashing ? 'THE INTERACTION' : 'OPENING SCENE'}</span>
           </footer>
         </div>
         <div className="scroll-threshold" ref={triggerRef} aria-hidden="true" />
+        <div className="scroll-threshold isolate-threshold" ref={isolateTriggerRef} aria-hidden="true" />
+        <div className="scroll-threshold clash-threshold" ref={clashTriggerRef} aria-hidden="true" />
       </div>
     </main>
   )

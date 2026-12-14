@@ -123,12 +123,16 @@ function BeamParticles({ side, progress, reducedMotion }: { side: -1 | 1; progre
   )
 }
 
-function Proton({ x, progress, reducedMotion, onQuarkPositions }: { x: number; progress: Progress; reducedMotion: boolean; onQuarkPositions: QuarkAnchorUpdate }) {
+function Proton({ x, progress, isolate, clash, reducedMotion, onQuarkPositions }: { x: number; progress: Progress; isolate: Progress; clash: Progress; reducedMotion: boolean; onQuarkPositions: QuarkAnchorUpdate }) {
   const group = useRef<THREE.Group>(null)
   const core = useRef<THREE.Group>(null)
   const seaPair = useRef<THREE.Group>(null)
   const quarkRefs = useRef<THREE.Group[]>([])
   const worldPosition = useMemo(() => new THREE.Vector3(), [])
+  const collisionTarget = useMemo(() => new THREE.Vector3(0, -0.65, 0.2), [])
+  const localTarget = useMemo(() => new THREE.Vector3(), [])
+  const restingPosition = useMemo(() => new THREE.Vector3(), [])
+  const fadingMaterials = useRef<{ material: THREE.MeshBasicMaterial; opacity: number }[]>([])
   const { camera, size } = useThree()
   const isLeft = x < 0
   const ids = isLeft ? ['left-u1', 'left-u2', 'left-d'] : ['right-u1', 'right-u2', 'right-d', 'right-ubar']
@@ -151,6 +155,31 @@ function Proton({ x, progress, reducedMotion, onQuarkPositions }: { x: number; p
     if (seaPair.current) {
       seaPair.current.position.set(0.4 + Math.cos(time * 0.65) * 0.07, 0.34 + Math.sin(time * 0.7) * 0.06, 0.18)
       seaPair.current.rotation.z = time * 0.35
+    }
+    const selected = quarkRefs.current[isLeft ? 0 : 3]
+    if (group.current && selected) {
+      if (fadingMaterials.current.length === 0) {
+        group.current.traverse((object) => {
+          if (!(object instanceof THREE.Mesh) || selected.getObjectById(object.id)) return
+          const material = object.material
+          if (material instanceof THREE.MeshBasicMaterial) {
+            material.transparent = true
+            material.depthWrite = false
+            fadingMaterials.current.push({ material, opacity: material.opacity })
+          }
+        })
+      }
+      const remainder = 1 - THREE.MathUtils.smoothstep(isolate.value, 0.04, 0.92)
+      fadingMaterials.current.forEach(({ material, opacity }) => { material.opacity = opacity * remainder })
+
+      if (isLeft) restingPosition.copy(selected.position)
+      else restingPosition.set(0, 0, 0)
+      group.current.updateWorldMatrix(true, true)
+      localTarget.copy(collisionTarget)
+      selected.parent?.worldToLocal(localTarget)
+      const rush = THREE.MathUtils.smoothstep(clash.value, 0.04, 0.24)
+      selected.position.lerpVectors(restingPosition, localTarget, rush)
+      selected.scale.setScalar(Math.max(0.0001, 1 - THREE.MathUtils.smoothstep(clash.value, 0.23, 0.32)))
     }
     if (group.current && reveal > 0.01) {
       group.current.updateWorldMatrix(true, true)
@@ -220,6 +249,89 @@ function Proton({ x, progress, reducedMotion, onQuarkPositions }: { x: number; p
   )
 }
 
+function ImpactSpark({ clash, reducedMotion }: { clash: Progress; reducedMotion: boolean }) {
+  const group = useRef<THREE.Group>(null)
+  const core = useRef<THREE.MeshBasicMaterial>(null)
+  const rings = useRef<THREE.MeshBasicMaterial[]>([])
+  const rays = useRef<THREE.MeshBasicMaterial[]>([])
+  useFrame(({ clock }) => {
+    const appear = THREE.MathUtils.smoothstep(clash.value, 0.2, 0.26)
+    const vanish = 1 - THREE.MathUtils.smoothstep(clash.value, 0.55, 0.78)
+    const light = appear * vanish
+    if (group.current) {
+      group.current.scale.setScalar(Math.max(0.0001, 0.4 + appear * 1.7))
+      group.current.rotation.z = reducedMotion ? 0 : clock.elapsedTime * 0.45
+    }
+    if (core.current) core.current.opacity = light
+    rings.current.forEach((material, index) => { if (material) material.opacity = light * (index === 0 ? 0.72 : 0.45) })
+    rays.current.forEach((material) => { if (material) material.opacity = light * 0.75 })
+  })
+  return (
+    <group ref={group} position={[0, -0.65, 0.2]} scale={0.0001}>
+      <mesh>
+        <sphereGeometry args={[0.18, 32, 32]} />
+        <meshBasicMaterial ref={core} color="#ffffff" transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      {[0, 1].map((index) => (
+        <mesh key={index} rotation={[0, 0, index * Math.PI / 4]}>
+          <ringGeometry args={[0.21 + index * 0.13, 0.24 + index * 0.13, 64]} />
+          <meshBasicMaterial ref={(node) => { if (node) rings.current[index] = node }} color={index ? '#43baff' : '#e7faff'} transparent opacity={0} depthWrite={false} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} />
+        </mesh>
+      ))}
+      {Array.from({ length: 12 }, (_, index) => {
+        const angle = index * Math.PI / 6
+        const radius = index % 3 === 0 ? 0.58 : 0.46
+        return (
+          <mesh key={`ray-${index}`} position={[Math.cos(angle) * radius, Math.sin(angle) * radius, 0]} rotation={[0, 0, angle]}>
+            <boxGeometry args={[index % 3 === 0 ? 0.38 : 0.26, 0.009, 0.009]} />
+            <meshBasicMaterial ref={(node) => { if (node) rays.current[index] = node }} color={index % 3 === 0 ? '#ffffff' : '#75cbff'} transparent opacity={0} depthWrite={false} blending={THREE.AdditiveBlending} />
+          </mesh>
+        )
+      })}
+    </group>
+  )
+}
+
+function ZBoson({ clash, reducedMotion, onQuarkPositions }: { clash: Progress; reducedMotion: boolean; onQuarkPositions: QuarkAnchorUpdate }) {
+  const group = useRef<THREE.Group>(null)
+  const worldPosition = useMemo(() => new THREE.Vector3(), [])
+  const { camera, size } = useThree()
+  useFrame(({ clock }) => {
+    const reveal = THREE.MathUtils.smoothstep(clash.value, 0.68, 0.86)
+    const t = clock.elapsedTime
+    if (!group.current) return
+    group.current.scale.setScalar(Math.max(0.0001, reveal * (reducedMotion ? 1 : 1 + Math.sin(t * 19) * 0.045)))
+    group.current.position.x = reducedMotion ? 0 : reveal * (Math.sin(t * 23) * 0.018 + Math.sin(t * 37) * 0.008)
+    group.current.position.y = -0.65 + (reducedMotion ? 0 : reveal * Math.cos(t * 29) * 0.017)
+    group.current.rotation.z = reducedMotion ? 0 : t * 0.24
+    if (reveal > 0.01) {
+      group.current.updateWorldMatrix(true, false)
+      group.current.getWorldPosition(worldPosition).project(camera)
+      onQuarkPositions([{ id: 'z', x: (worldPosition.x * 0.5 + 0.5) * size.width, y: (0.5 - worldPosition.y * 0.5) * size.height }])
+    }
+  })
+  return (
+    <group ref={group} position={[0, -0.65, 0.2]} scale={0.0001}>
+      <mesh>
+        <sphereGeometry args={[0.19, 32, 32]} />
+        <meshBasicMaterial color="#eafcff" />
+      </mesh>
+      <mesh>
+        <sphereGeometry args={[0.33, 32, 24]} />
+        <meshBasicMaterial color="#4dc6ff" transparent opacity={0.29} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh rotation={[0.3, 0.4, 0]}>
+        <torusGeometry args={[0.43, 0.015, 8, 72]} />
+        <meshBasicMaterial color="#79d8ff" transparent opacity={0.85} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+      <mesh rotation={[1.1, 0.6, 0]}>
+        <torusGeometry args={[0.34, 0.012, 8, 72]} />
+        <meshBasicMaterial color="#a1b5ff" transparent opacity={0.7} depthWrite={false} blending={THREE.AdditiveBlending} />
+      </mesh>
+    </group>
+  )
+}
+
 function Collision({ progress, reducedMotion }: { progress: Progress; reducedMotion: boolean }) {
   const material = useRef<THREE.MeshBasicMaterial>(null)
   useFrame(({ clock }) => {
@@ -235,7 +347,7 @@ function Collision({ progress, reducedMotion }: { progress: Progress; reducedMot
   )
 }
 
-function Scene({ progress, reducedMotion, onQuarkPositions }: { progress: Progress; reducedMotion: boolean; onQuarkPositions: QuarkAnchorUpdate }) {
+function Scene({ progress, isolate, clash, reducedMotion, onQuarkPositions }: { progress: Progress; isolate: Progress; clash: Progress; reducedMotion: boolean; onQuarkPositions: QuarkAnchorUpdate }) {
   const { camera, size } = useThree()
   const narrowScreen = size.width / size.height < 0.8
   const protonPair = useRef<THREE.Group>(null)
@@ -264,14 +376,16 @@ function Scene({ progress, reducedMotion, onQuarkPositions }: { progress: Progre
         <Collision progress={progress} reducedMotion={reducedMotion} />
       </group>
       <group ref={protonPair} position={[0, -1.15, 0]}>
-        <Proton x={narrowScreen ? -1.1 : -1.42} progress={progress} reducedMotion={reducedMotion} onQuarkPositions={onQuarkPositions} />
-        <Proton x={narrowScreen ? 1.1 : 1.42} progress={progress} reducedMotion={reducedMotion} onQuarkPositions={onQuarkPositions} />
+        <Proton x={narrowScreen ? -1.1 : -1.42} progress={progress} isolate={isolate} clash={clash} reducedMotion={reducedMotion} onQuarkPositions={onQuarkPositions} />
+        <Proton x={narrowScreen ? 1.1 : 1.42} progress={progress} isolate={isolate} clash={clash} reducedMotion={reducedMotion} onQuarkPositions={onQuarkPositions} />
       </group>
+      <ImpactSpark clash={clash} reducedMotion={reducedMotion} />
+      <ZBoson clash={clash} reducedMotion={reducedMotion} onQuarkPositions={onQuarkPositions} />
     </>
   )
 }
 
-export default function BeamScene({ progress, reducedMotion, onQuarkPositions }: { progress: Progress; reducedMotion: boolean; onQuarkPositions: QuarkAnchorUpdate }) {
+export default function BeamScene({ progress, isolate, clash, reducedMotion, onQuarkPositions }: { progress: Progress; isolate: Progress; clash: Progress; reducedMotion: boolean; onQuarkPositions: QuarkAnchorUpdate }) {
   return (
     <Canvas
       className="beam-canvas"
@@ -280,7 +394,7 @@ export default function BeamScene({ progress, reducedMotion, onQuarkPositions }:
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
       aria-hidden="true"
     >
-      <Scene progress={progress} reducedMotion={reducedMotion} onQuarkPositions={onQuarkPositions} />
+      <Scene progress={progress} isolate={isolate} clash={clash} reducedMotion={reducedMotion} onQuarkPositions={onQuarkPositions} />
     </Canvas>
   )
 }

@@ -4,9 +4,15 @@ An independent, open source learning project about proton collisions, muon pairs
 
 ## Current status
 
-The web prototype has the first two scenes: approaching proton beams and a scroll triggered zoom to two illustrated protons. [STORYBOARD.md](STORYBOARD.md) records the planned six scene sequence. The visual is an illustration, not detector footage.
+The web prototype has the opening beam scene, a zoom into two illustrated protons, and an in-progress quark interaction scene. [STORYBOARD.md](STORYBOARD.md) records the planned six scene sequence. The visual is an illustration, not detector footage.
 
 The data analysis is also present. Its generated JSON summary is checked in for later use by the site; the web prototype does not display it yet.
+
+## Canonical working directory
+
+The local project connected to this GitHub repository is `/Users/ashokkumar/Documents/Sid/projects/cms-dimuon-explorer`. Run Git, development, build, and deployment commands from that folder. The earlier checkout under `Documents/ChatGPT/Particle Physics/cms-dimuon-explorer` was a duplicate created during setup and has been removed. Do not recreate a second working copy for routine edits.
+
+During reconciliation, the Sid folder's existing source code and its extra `dataset/MuRun2010B_0.csv` sample were preserved. The GitHub history, Pages workflow, analysis script, and generated analysis data were brought into that folder. Preview images and the old `work/` directory in `Documents/ChatGPT/Particle Physics` are separate review artifacts, not the application repository.
 
 ## Run the web prototype
 
@@ -37,7 +43,7 @@ This project is independent of CMS and CERN and is intended for learning, not a 
 
 ## Reproduce the data analysis
 
-`dataset/MuRun2010B.csv` is the full 100,000-event education file from [CERN Open Data record 700](https://opendata.cern.ch/record/700), downloaded from the record's file link. Its Adler-32 checksum is `19050705`, matching CERN's file manifest. The file is approximately 15 MB.
+`dataset/MuRun2010B.csv` is the full 100,000-event education file from [CERN Open Data record 700](https://opendata.cern.ch/record/700), downloaded from the record's file link. Its Adler-32 checksum is `19050705`, matching CERN's file manifest. The file is approximately 15 MB. `dataset/MuRun2010B_0.csv` is the matching first 10,000-event chunk that was already present in the original Sid project.
 
 Run the analysis with Python 3.9 or later; it uses only the standard library:
 

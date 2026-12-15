@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import gsap from 'gsap'
 import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import BeamScene, { type QuarkAnchor } from './BeamScene'
+import DetectorScene from './DetectorScene'
 
 gsap.registerPlugin(ScrollTrigger)
 
@@ -23,6 +24,9 @@ export default function App() {
   const triggerRef = useRef<HTMLDivElement>(null)
   const isolateTriggerRef = useRef<HTMLDivElement>(null)
   const clashTriggerRef = useRef<HTMLDivElement>(null)
+  const decayTriggerRef = useRef<HTMLDivElement>(null)
+  const detectorTriggerRef = useRef<HTMLDivElement>(null)
+  const detectorRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const flashRef = useRef<HTMLDivElement>(null)
   const quarkLines = useRef<Record<string, SVGLineElement | null>>({})
@@ -30,11 +34,16 @@ export default function App() {
   const progress = useRef({ value: 0 })
   const isolateProgress = useRef({ value: 0 })
   const clashProgress = useRef({ value: 0 })
+  const decayProgress = useRef({ value: 0 })
+  const detectorProgress = useRef({ value: 0 })
   const [zooming, setZooming] = useState(false)
   const [inside, setInside] = useState(false)
   const [isolating, setIsolating] = useState(false)
   const [clashing, setClashing] = useState(false)
   const [zVisible, setZVisible] = useState(false)
+  const [decaying, setDecaying] = useState(false)
+  const [muonVisible, setMuonVisible] = useState(false)
+  const [detecting, setDetecting] = useState(false)
   const [compact, setCompact] = useState(() => window.innerWidth < 700)
   const [reducedMotion] = useState(prefersReducedMotion)
 
@@ -83,13 +92,19 @@ export default function App() {
     let introTimeline: gsap.core.Timeline
     let isolateTimeline: gsap.core.Timeline
     let clashTimeline: gsap.core.Timeline
+    let decayTimeline: gsap.core.Timeline
+    let detectorTimeline: gsap.core.Timeline
     const syncTimelines = () => {
+      if (targetStep < 5 && detectorTimeline.progress() > 0) return void detectorTimeline.reverse()
+      if (targetStep < 4 && decayTimeline.progress() > 0) return void decayTimeline.reverse()
       if (targetStep < 3 && clashTimeline.progress() > 0) return void clashTimeline.reverse()
       if (targetStep < 2 && isolateTimeline.progress() > 0) return void isolateTimeline.reverse()
       if (targetStep < 1 && introTimeline.progress() > 0) return void introTimeline.reverse()
       if (targetStep >= 1 && introTimeline.progress() < 1) return void introTimeline.play()
       if (targetStep >= 2 && isolateTimeline.progress() < 1) return void isolateTimeline.play()
-      if (targetStep >= 3 && clashTimeline.progress() < 1) clashTimeline.play()
+      if (targetStep >= 3 && clashTimeline.progress() < 1) return void clashTimeline.play()
+      if (targetStep >= 4 && decayTimeline.progress() < 1) return void decayTimeline.play()
+      if (targetStep >= 5 && detectorTimeline.progress() < 1) detectorTimeline.play()
     }
     const setTarget = (step: number) => {
       targetStep = step
@@ -136,16 +151,57 @@ export default function App() {
 
     clashTimeline = gsap.timeline({
       paused: true,
+      onComplete: syncTimelines,
       onReverseComplete: syncTimelines,
       onUpdate: () => {
         setClashing(clashProgress.current.value > 0.02)
-        setZVisible(clashProgress.current.value > 0.72)
+        setZVisible(clashProgress.current.value > 0.72 && decayProgress.current.value < 0.09)
       },
     })
     clashTimeline.to(clashProgress.current, {
       value: 1,
       duration: reducedMotion ? 0.01 : 3.6,
       ease: 'none',
+    })
+
+    decayTimeline = gsap.timeline({
+      paused: true,
+      onComplete: syncTimelines,
+      onReverseComplete: syncTimelines,
+      onUpdate: () => {
+        setDecaying(decayProgress.current.value > 0.03)
+        setMuonVisible(decayProgress.current.value > 0.76)
+        setZVisible(clashProgress.current.value > 0.72 && decayProgress.current.value < 0.09)
+      },
+    })
+    decayTimeline.to(decayProgress.current, {
+      value: 1,
+      duration: reducedMotion ? 0.01 : 3.4,
+      ease: 'none',
+    })
+
+    detectorTimeline = gsap.timeline({
+      paused: true,
+      onReverseComplete: syncTimelines,
+      onUpdate: () => {
+        const step = detectorProgress.current.value
+        setDetecting(step > 0.03)
+        if (detectorRef.current) {
+          const track = Math.max(0, Math.min(1, (step - 0.26) / 0.66))
+          detectorRef.current.querySelectorAll<SVGPathElement>('[data-track]').forEach((path) => {
+            path.style.strokeDashoffset = String(100 * (1 - track))
+          })
+          detectorRef.current.querySelectorAll<SVGCircleElement>('[data-hit]').forEach((hit) => {
+            const index = Number(hit.dataset.hit)
+            hit.style.opacity = track > 0.28 + index * 0.17 ? '1' : '0'
+          })
+        }
+      },
+    })
+    detectorTimeline.to(detectorProgress.current, {
+      value: 1,
+      duration: reducedMotion ? 0.01 : 2.8,
+      ease: 'power2.inOut',
     })
 
     const introTrigger = ScrollTrigger.create({
@@ -166,15 +222,31 @@ export default function App() {
       onEnter: () => setTarget(3),
       onLeaveBack: () => setTarget(2),
     })
+    const decayTrigger = ScrollTrigger.create({
+      trigger: decayTriggerRef.current,
+      start: 'top 70%',
+      onEnter: () => setTarget(4),
+      onLeaveBack: () => setTarget(3),
+    })
+    const detectorTrigger = ScrollTrigger.create({
+      trigger: detectorTriggerRef.current,
+      start: 'top 70%',
+      onEnter: () => setTarget(5),
+      onLeaveBack: () => setTarget(4),
+    })
 
     return () => {
       window.history.scrollRestoration = previousRestoration
       introTrigger.kill()
       isolateTrigger.kill()
       clashTrigger.kill()
+      decayTrigger.kill()
+      detectorTrigger.kill()
       introTimeline.kill()
       isolateTimeline.kill()
       clashTimeline.kill()
+      decayTimeline.kill()
+      detectorTimeline.kill()
     }
   }, [reducedMotion])
 
@@ -183,7 +255,8 @@ export default function App() {
       <div className="story">
         <div className="stage" ref={stageRef}>
           <div className="stage-noise" />
-          <BeamScene progress={progress.current} isolate={isolateProgress.current} clash={clashProgress.current} reducedMotion={reducedMotion} onQuarkPositions={updateQuarkLines} />
+          <BeamScene progress={progress.current} isolate={isolateProgress.current} clash={clashProgress.current} decay={decayProgress.current} detector={detectorProgress.current} reducedMotion={reducedMotion} onQuarkPositions={updateQuarkLines} />
+          <div ref={detectorRef}><DetectorScene visible={detecting} /></div>
           <div className="collision-flash" ref={flashRef} aria-hidden="true" />
 
           <header className="site-header">
@@ -253,15 +326,33 @@ export default function App() {
             <small>Next: a muon and an antimuon.</small>
           </aside>
 
+          <section className={`muon-copy ${muonVisible && !detecting ? 'is-visible' : ''}`} aria-label="Muon pair">
+            <div className="eyebrow"><span className="eyebrow-line" /> THE Z DECAYS</div>
+            <h2>One interaction.<br /><em>Two opposite charges.</em></h2>
+            <p>The Z boson can decay into a muon and an antimuon. The drifting dust is an illustration of the transition.</p>
+          </section>
+          <svg className={`muon-connectors ${muonVisible && !detecting ? 'is-visible' : ''}`} aria-hidden="true">
+            <line ref={(node) => { quarkLines.current['mu-minus'] = node }} />
+            <line ref={(node) => { quarkLines.current['mu-plus'] = node }} />
+          </svg>
+          <div ref={(node) => { quarkText.current['mu-minus'] = node }} className={`muon-label muon-negative ${muonVisible && !detecting ? 'is-visible' : ''}`}>
+            <strong>μ⁻</strong><span>MUON</span>
+          </div>
+          <div ref={(node) => { quarkText.current['mu-plus'] = node }} className={`muon-label muon-positive ${muonVisible && !detecting ? 'is-visible' : ''}`}>
+            <strong>μ⁺</strong><span>ANTIMUON</span>
+          </div>
+
           <footer className="stage-footer">
-            <div className="stage-index"><span className="index-active">{isolating || clashing ? '03' : inside ? '02' : '01'}</span><span className="index-rule" /><span>06</span></div>
-            <div className="scroll-prompt"><span className="scroll-mouse" aria-hidden="true"><span /></span>{zVisible ? 'SCROLL BACK TO REPLAY' : isolating ? 'SCROLL TO START THE INTERACTION' : inside ? 'SCROLL TO FOLLOW THE QUARKS' : 'SCROLL TO LOOK CLOSER'}</div>
-            <span className="footer-context">{isolating || clashing ? 'THE INTERACTION' : 'OPENING SCENE'}</span>
+            <div className="stage-index"><span className="index-active">{detecting ? '05' : decaying ? '04' : isolating || clashing ? '03' : inside ? '02' : '01'}</span><span className="index-rule" /><span>06</span></div>
+            <div className="scroll-prompt"><span className="scroll-mouse" aria-hidden="true"><span /></span>{detecting ? 'SCROLL BACK TO REPLAY' : muonVisible ? 'SCROLL TO FOLLOW THE TRACKS' : decaying ? 'WATCH THE PAIR FORM' : zVisible ? 'SCROLL TO FOLLOW THE DECAY' : isolating ? 'SCROLL TO START THE INTERACTION' : inside ? 'SCROLL TO FOLLOW THE QUARKS' : 'SCROLL TO LOOK CLOSER'}</div>
+            <span className="footer-context">{detecting ? 'INSIDE CMS' : decaying ? 'THE MUON PAIR' : isolating || clashing ? 'THE INTERACTION' : 'OPENING SCENE'}</span>
           </footer>
         </div>
         <div className="scroll-threshold" ref={triggerRef} aria-hidden="true" />
         <div className="scroll-threshold isolate-threshold" ref={isolateTriggerRef} aria-hidden="true" />
         <div className="scroll-threshold clash-threshold" ref={clashTriggerRef} aria-hidden="true" />
+        <div className="scroll-threshold decay-threshold" ref={decayTriggerRef} aria-hidden="true" />
+        <div className="scroll-threshold detector-threshold" ref={detectorTriggerRef} aria-hidden="true" />
       </div>
     </main>
   )

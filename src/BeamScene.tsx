@@ -384,7 +384,7 @@ function MuonCloud({ side, decay, detector, reducedMotion, narrowScreen, onQuark
     }
     if (particle.current) {
       particle.current.position.set(targetX, -0.65, 0.25)
-      const exit = 1 - THREE.MathUtils.smoothstep(detector.value, 0.02, 0.24)
+      const exit = 1 - THREE.MathUtils.smoothstep(detector.value, 0.2, 0.51)
       particle.current.scale.setScalar(Math.max(0.0001, form * exit * (reducedMotion ? 1 : 1 + Math.sin(time * 3.2 + side) * 0.018)))
       if (form > 0.01) {
         particle.current.updateWorldMatrix(true, false)
@@ -439,7 +439,9 @@ function Scene({ progress, isolate, clash, decay, detector, reducedMotion, onQua
     const approach = THREE.MathUtils.smoothstep(progress.value, 0.05, 0.8)
     const settle = THREE.MathUtils.smoothstep(progress.value, 0.8, 1)
     const closeZ = narrowScreen ? 6.2 : 4.6
-    camera.position.z = THREE.MathUtils.lerp(THREE.MathUtils.lerp(14, closeZ, approach), narrowScreen ? 12.6 : 6.6, settle)
+    const restingZ = THREE.MathUtils.lerp(THREE.MathUtils.lerp(14, closeZ, approach), narrowScreen ? 12.6 : 6.6, settle)
+    const pullback = THREE.MathUtils.smoothstep(detector.value, 0.02, 0.7)
+    camera.position.z = THREE.MathUtils.lerp(restingZ, narrowScreen ? 17 : 11.3, pullback)
     const dive = THREE.MathUtils.smoothstep(progress.value, 0.1, 0.78) *
       (1 - THREE.MathUtils.smoothstep(progress.value, 0.8, 1))
     camera.position.y = -1.15 * dive

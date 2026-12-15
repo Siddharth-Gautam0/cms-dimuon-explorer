@@ -1,8 +1,8 @@
 const stations = [698, 795, 892, 989]
 
-export default function DetectorScene({ visible }: { visible: boolean }) {
+export default function DetectorScene() {
   return (
-    <section className={`detector-scene ${visible ? 'is-visible' : ''}`} aria-label="Simplified CMS detector cross-section">
+    <section className="detector-scene" aria-label="Simplified CMS detector cross-section">
       <div className="detector-heading">
         <div className="eyebrow"><span className="eyebrow-line" /> HOW CMS SEES THE PAIR</div>
         <h2>Through the <em>detector.</em></h2>

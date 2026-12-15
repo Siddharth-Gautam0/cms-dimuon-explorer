@@ -44,6 +44,7 @@ export default function App() {
   const [decaying, setDecaying] = useState(false)
   const [muonVisible, setMuonVisible] = useState(false)
   const [detecting, setDetecting] = useState(false)
+  const [detectorComplete, setDetectorComplete] = useState(false)
   const [compact, setCompact] = useState(() => window.innerWidth < 700)
   const [reducedMotion] = useState(prefersReducedMotion)
 
@@ -185,23 +186,41 @@ export default function App() {
       onReverseComplete: syncTimelines,
       onUpdate: () => {
         const step = detectorProgress.current.value
-        setDetecting(step > 0.03)
+        const smooth = (start: number, end: number) => {
+          const t = Math.max(0, Math.min(1, (step - start) / (end - start)))
+          return t * t * (3 - 2 * t)
+        }
+        const pullback = smooth(0.02, 0.7)
+        const reveal = smooth(0.08, 0.58)
+        const track = smooth(0.38, 0.96)
+        setDetecting(step > 0.18)
+        setDetectorComplete(step > 0.96)
         if (detectorRef.current) {
-          const track = Math.max(0, Math.min(1, (step - 0.26) / 0.66))
+          const scene = detectorRef.current.querySelector<HTMLElement>('.detector-scene')
+          const heading = detectorRef.current.querySelector<HTMLElement>('.detector-heading')
+          const key = detectorRef.current.querySelector<SVGGElement>('.detector-key')
+          const charges = detectorRef.current.querySelectorAll<SVGTextElement>('.detector-charge')
+          if (scene) {
+            scene.style.opacity = String(reveal)
+            scene.style.transform = `scale(${1.9 - 0.9 * pullback})`
+          }
+          if (heading) heading.style.opacity = String(smooth(0.59, 0.84))
+          if (key) key.style.opacity = String(smooth(0.53, 0.85))
+          charges.forEach((charge) => { charge.style.opacity = String(smooth(0.76, 0.96)) })
           detectorRef.current.querySelectorAll<SVGPathElement>('[data-track]').forEach((path) => {
             path.style.strokeDashoffset = String(100 * (1 - track))
           })
           detectorRef.current.querySelectorAll<SVGCircleElement>('[data-hit]').forEach((hit) => {
             const index = Number(hit.dataset.hit)
-            hit.style.opacity = track > 0.28 + index * 0.17 ? '1' : '0'
+            hit.style.opacity = String(Math.max(0, Math.min(1, (track - 0.22 - index * 0.18) / 0.12)))
           })
         }
       },
     })
     detectorTimeline.to(detectorProgress.current, {
       value: 1,
-      duration: reducedMotion ? 0.01 : 2.8,
-      ease: 'power2.inOut',
+      duration: reducedMotion ? 0.01 : 3.7,
+      ease: 'none',
     })
 
     const introTrigger = ScrollTrigger.create({
@@ -256,7 +275,7 @@ export default function App() {
         <div className="stage" ref={stageRef}>
           <div className="stage-noise" />
           <BeamScene progress={progress.current} isolate={isolateProgress.current} clash={clashProgress.current} decay={decayProgress.current} detector={detectorProgress.current} reducedMotion={reducedMotion} onQuarkPositions={updateQuarkLines} />
-          <div ref={detectorRef}><DetectorScene visible={detecting} /></div>
+          <div ref={detectorRef}><DetectorScene /></div>
           <div className="collision-flash" ref={flashRef} aria-hidden="true" />
 
           <header className="site-header">
@@ -344,7 +363,7 @@ export default function App() {
 
           <footer className="stage-footer">
             <div className="stage-index"><span className="index-active">{detecting ? '05' : decaying ? '04' : isolating || clashing ? '03' : inside ? '02' : '01'}</span><span className="index-rule" /><span>06</span></div>
-            <div className="scroll-prompt"><span className="scroll-mouse" aria-hidden="true"><span /></span>{detecting ? 'SCROLL BACK TO REPLAY' : muonVisible ? 'SCROLL TO FOLLOW THE TRACKS' : decaying ? 'WATCH THE PAIR FORM' : zVisible ? 'SCROLL TO FOLLOW THE DECAY' : isolating ? 'SCROLL TO START THE INTERACTION' : inside ? 'SCROLL TO FOLLOW THE QUARKS' : 'SCROLL TO LOOK CLOSER'}</div>
+            <div className="scroll-prompt"><span className="scroll-mouse" aria-hidden="true"><span /></span>{detectorComplete ? 'SCROLL BACK TO REPLAY' : detecting ? 'WATCH THE TRACKS FORM' : muonVisible ? 'SCROLL TO FOLLOW THE TRACKS' : decaying ? 'WATCH THE PAIR FORM' : zVisible ? 'SCROLL TO FOLLOW THE DECAY' : isolating ? 'SCROLL TO START THE INTERACTION' : inside ? 'SCROLL TO FOLLOW THE QUARKS' : 'SCROLL TO LOOK CLOSER'}</div>
             <span className="footer-context">{detecting ? 'INSIDE CMS' : decaying ? 'THE MUON PAIR' : isolating || clashing ? 'THE INTERACTION' : 'OPENING SCENE'}</span>
           </footer>
         </div>

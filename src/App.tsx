@@ -207,6 +207,9 @@ export default function App() {
           if (heading) heading.style.opacity = String(smooth(0.59, 0.84))
           if (key) key.style.opacity = String(smooth(0.53, 0.85))
           charges.forEach((charge) => { charge.style.opacity = String(smooth(0.76, 0.96)) })
+          detectorRef.current.querySelectorAll<SVGTextElement>('[data-ray-label]').forEach((label) => {
+            label.style.opacity = String(smooth(0.68, 0.86))
+          })
           detectorRef.current.querySelectorAll<SVGPathElement>('[data-track]').forEach((path) => {
             path.style.strokeDashoffset = String(100 * (1 - track))
           })

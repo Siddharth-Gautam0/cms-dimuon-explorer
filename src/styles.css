@@ -341,6 +341,9 @@ h1 em, h2 em { color: #75bfff; font-weight: 400; font-style: normal; }
 .detector-body { filter: drop-shadow(0 18px 25px rgba(0,0,0,.55)); }
 .detector-paths [data-track] { stroke-dasharray: 100; stroke-dashoffset: 100; }
 .detector-paths [data-hit] { opacity: 0; }
+.detector-track-label { opacity: 0; font-family: 'DM Mono', monospace; font-size: 18px; font-weight: 500; letter-spacing: .7px; paint-order: stroke fill; stroke: #07152f; stroke-width: 5px; }
+.detector-track-label.negative { fill: #8cefff; }
+.detector-track-label.positive { fill: #ffca8d; }
 .detector-charge { font-family: 'Space Grotesk', sans-serif; font-size: 38px; font-weight: 500; opacity: 0; }
 .detector-charge.negative { fill: #73ebff; }
 .detector-charge.positive { fill: #ffbf73; }

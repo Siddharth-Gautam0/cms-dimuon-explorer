@@ -47,6 +47,8 @@ export default function DetectorScene() {
           <circle cx="486" cy="350" r="5" fill="#fff6dc" filter="url(#orangeGlow)" />
           <path data-track pathLength="100" d="M 486 350 C 600 319 714 285 810 247 S 1001 174 1138 145" fill="none" stroke="#51edff" strokeWidth="3" filter="url(#cyanGlow)" />
           <path data-track pathLength="100" d="M 486 350 C 596 378 710 424 810 449 S 1005 493 1138 514" fill="none" stroke="#ffc16f" strokeWidth="3" filter="url(#orangeGlow)" />
+          <text data-ray-label className="detector-track-label negative" x="480" y="282">μ⁻  MUON TRACK</text>
+          <text data-ray-label className="detector-track-label positive" x="480" y="427">μ⁺  ANTIMUON TRACK</text>
           {[0, 1, 2, 3].map((i) => <g key={i}>
             <circle data-hit={i} cx={[709, 811, 908, 1004][i]} cy={[281, 246, 210, 175][i]} r="7" fill="#c8ffff" stroke="#4de6fb" strokeWidth="4" filter="url(#cyanGlow)" />
             <circle data-hit={i} cx={[709, 811, 908, 1004][i]} cy={[423, 449, 475, 493][i]} r="7" fill="#fff5d8" stroke="#ffbd59" strokeWidth="4" filter="url(#orangeGlow)" />

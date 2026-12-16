@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import gsap from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import BeamScene, { type QuarkAnchor } from './BeamScene'
 import DetectorScene from './DetectorScene'
-
-gsap.registerPlugin(ScrollTrigger)
 
 function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -21,11 +18,7 @@ const quarkLabels = [
 ] as const
 
 export default function App() {
-  const triggerRef = useRef<HTMLDivElement>(null)
-  const isolateTriggerRef = useRef<HTMLDivElement>(null)
-  const clashTriggerRef = useRef<HTMLDivElement>(null)
-  const decayTriggerRef = useRef<HTMLDivElement>(null)
-  const detectorTriggerRef = useRef<HTMLDivElement>(null)
+  const rewindStory = useRef<() => void>(() => {})
   const detectorRef = useRef<HTMLDivElement>(null)
   const stageRef = useRef<HTMLDivElement>(null)
   const flashRef = useRef<HTMLDivElement>(null)
@@ -78,7 +71,7 @@ export default function App() {
   const visibleLabels = compact ? quarkLabels.filter((label) => label.mobile) : quarkLabels
 
   useLayoutEffect(() => {
-    // Browser scroll restoration can put the trigger past its threshold on load.
+    // The story consumes gestures directly, so a restored page position must not select a scene.
     const previousRestoration = window.history.scrollRestoration
     window.history.scrollRestoration = 'manual'
     const resetToTop = () => {
@@ -95,6 +88,7 @@ export default function App() {
     let clashTimeline: gsap.core.Timeline
     let decayTimeline: gsap.core.Timeline
     let detectorTimeline: gsap.core.Timeline
+    let transitioning = false
     const syncTimelines = () => {
       if (targetStep < 5 && detectorTimeline.progress() > 0) return void detectorTimeline.reverse()
       if (targetStep < 4 && decayTimeline.progress() > 0) return void decayTimeline.reverse()
@@ -105,12 +99,16 @@ export default function App() {
       if (targetStep >= 2 && isolateTimeline.progress() < 1) return void isolateTimeline.play()
       if (targetStep >= 3 && clashTimeline.progress() < 1) return void clashTimeline.play()
       if (targetStep >= 4 && decayTimeline.progress() < 1) return void decayTimeline.play()
-      if (targetStep >= 5 && detectorTimeline.progress() < 1) detectorTimeline.play()
+      if (targetStep >= 5 && detectorTimeline.progress() < 1) return void detectorTimeline.play()
+      transitioning = false
     }
     const setTarget = (step: number) => {
+      if (step === targetStep) return
       targetStep = step
+      transitioning = true
       syncTimelines()
     }
+    rewindStory.current = () => setTarget(0)
 
     introTimeline = gsap.timeline({
       paused: true,
@@ -226,44 +224,74 @@ export default function App() {
       ease: 'none',
     })
 
-    const introTrigger = ScrollTrigger.create({
-      trigger: triggerRef.current,
-      start: 'top 70%',
-      onEnter: () => setTarget(1),
-      onLeaveBack: () => setTarget(0),
-    })
-    const isolateTrigger = ScrollTrigger.create({
-      trigger: isolateTriggerRef.current,
-      start: 'top 70%',
-      onEnter: () => setTarget(2),
-      onLeaveBack: () => setTarget(1),
-    })
-    const clashTrigger = ScrollTrigger.create({
-      trigger: clashTriggerRef.current,
-      start: 'top 70%',
-      onEnter: () => setTarget(3),
-      onLeaveBack: () => setTarget(2),
-    })
-    const decayTrigger = ScrollTrigger.create({
-      trigger: decayTriggerRef.current,
-      start: 'top 70%',
-      onEnter: () => setTarget(4),
-      onLeaveBack: () => setTarget(3),
-    })
-    const detectorTrigger = ScrollTrigger.create({
-      trigger: detectorTriggerRef.current,
-      start: 'top 70%',
-      onEnter: () => setTarget(5),
-      onLeaveBack: () => setTarget(4),
-    })
+    const advance = (direction: -1 | 1) => {
+      if (transitioning) return
+      setTarget(Math.max(0, Math.min(5, targetStep + direction)))
+    }
+
+    // A wheel burst, including its inertial tail, is one gesture. The next step
+    // needs both a finished animation and a quiet gap before another wheel event.
+    let wheelGestureActive = false
+    let wheelDelta = 0
+    let wheelQuietTimer = 0
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey) return // Preserve browser zoom gestures.
+      event.preventDefault()
+      window.clearTimeout(wheelQuietTimer)
+      wheelQuietTimer = window.setTimeout(() => {
+        wheelGestureActive = false
+        wheelDelta = 0
+      }, 650)
+      if (wheelGestureActive) return
+      const multiplier = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? window.innerHeight : 1
+      wheelDelta += event.deltaY * multiplier
+      if (Math.abs(wheelDelta) < 18) return
+      wheelGestureActive = true
+      advance(wheelDelta > 0 ? 1 : -1)
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+      const next = event.key === 'ArrowDown' || event.key === 'PageDown' || (event.key === ' ' && !event.shiftKey)
+      const previous = event.key === 'ArrowUp' || event.key === 'PageUp' || (event.key === ' ' && event.shiftKey)
+      if (!next && !previous) return
+      event.preventDefault()
+      advance(next ? 1 : -1)
+    }
+
+    let touchStartY: number | null = null
+    const onTouchStart = (event: TouchEvent) => {
+      touchStartY = event.touches.length === 1 ? event.touches[0].clientY : null
+    }
+    const onTouchMove = (event: TouchEvent) => {
+      if (touchStartY !== null && event.cancelable) event.preventDefault()
+    }
+    const onTouchEnd = (event: TouchEvent) => {
+      if (touchStartY === null) return
+      if (event.changedTouches.length !== 1) {
+        touchStartY = null
+        return
+      }
+      const distance = touchStartY - event.changedTouches[0].clientY
+      touchStartY = null
+      if (Math.abs(distance) > 45) advance(distance > 0 ? 1 : -1)
+    }
+
+    window.addEventListener('wheel', onWheel, { passive: false })
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('touchstart', onTouchStart, { passive: true })
+    window.addEventListener('touchmove', onTouchMove, { passive: false })
+    window.addEventListener('touchend', onTouchEnd)
 
     return () => {
       window.history.scrollRestoration = previousRestoration
-      introTrigger.kill()
-      isolateTrigger.kill()
-      clashTrigger.kill()
-      decayTrigger.kill()
-      detectorTrigger.kill()
+      rewindStory.current = () => {}
+      window.clearTimeout(wheelQuietTimer)
+      window.removeEventListener('wheel', onWheel)
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('touchstart', onTouchStart)
+      window.removeEventListener('touchmove', onTouchMove)
+      window.removeEventListener('touchend', onTouchEnd)
       introTimeline.kill()
       isolateTimeline.kill()
       clashTimeline.kill()
@@ -282,7 +310,7 @@ export default function App() {
           <div className="collision-flash" ref={flashRef} aria-hidden="true" />
 
           <header className="site-header">
-            <a className="brand" href="#top" aria-label="Inside the Collision, back to the beginning">
+            <a className="brand" href="#top" onClick={(event) => { event.preventDefault(); rewindStory.current() }} aria-label="Inside the Collision, back to the beginning">
               <span className="brand-mark" aria-hidden="true"><span /><span /></span>
               <span>INSIDE THE COLLISION</span>
             </a>
@@ -370,11 +398,6 @@ export default function App() {
             <span className="footer-context">{detecting ? 'INSIDE CMS' : decaying ? 'THE MUON PAIR' : isolating || clashing ? 'THE INTERACTION' : 'OPENING SCENE'}</span>
           </footer>
         </div>
-        <div className="scroll-threshold" ref={triggerRef} aria-hidden="true" />
-        <div className="scroll-threshold isolate-threshold" ref={isolateTriggerRef} aria-hidden="true" />
-        <div className="scroll-threshold clash-threshold" ref={clashTriggerRef} aria-hidden="true" />
-        <div className="scroll-threshold decay-threshold" ref={decayTriggerRef} aria-hidden="true" />
-        <div className="scroll-threshold detector-threshold" ref={detectorTriggerRef} aria-hidden="true" />
       </div>
     </main>
   )
